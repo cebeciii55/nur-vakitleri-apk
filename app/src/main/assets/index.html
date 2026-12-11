@@ -33,9 +33,17 @@
     }
 
     html, body {
+      position: fixed;
+      inset: 0;
       width: 100%;
       height: 100%;
+      overflow: hidden;
       overflow-x: hidden;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
+      overscroll-behavior-x: none;
+      -webkit-overflow-scrolling: auto;
+      touch-action: manipulation;
       background: var(--bg);
       color: var(--text);
       font-family: 'Plus Jakarta Sans', sans-serif;
@@ -52,6 +60,9 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
+      touch-action: pan-y;
     }
 
     /* ----------------------------------------------------
@@ -189,10 +200,16 @@
 
     /* Başlık Çubuğu */
     .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
       padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 10px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .city-badge {
@@ -245,6 +262,10 @@
       flex: 1;
       overflow-y: auto;
       overflow-x: hidden;
+      overscroll-behavior: contain;
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+      -webkit-overflow-scrolling: auto;
       padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
       scrollbar-width: none;
     }
@@ -1121,7 +1142,7 @@
 
     /* Alt Navigasyon Çubuğu */
     .bottom-nav {
-      position: absolute;
+      position: fixed;
       bottom: 0;
       left: 0;
       right: 0;
@@ -1134,6 +1155,9 @@
       align-items: center;
       padding: 0 10px env(safe-area-inset-bottom, 0px) 10px;
       z-index: 50;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
     }
     .nav-item {
       display: flex;
@@ -1145,6 +1169,7 @@
       font-size: 11px;
       font-weight: 600;
       transition: color 0.2s;
+      touch-action: manipulation;
     }
     .nav-item i { font-size: 18px; }
     .nav-item.active { color: var(--gold); }
@@ -2152,6 +2177,16 @@
                 <input type="checkbox" id="setting-kerahat-toggle" checked onchange="triggerToast('Kerahat ayarı güncellendi')">
                 <span class="slider"></span>
               </label>
+            </div>
+
+            <div class="setting-item">
+              <div>
+                <strong>Bildirim Çubuğu İzni</strong>
+                <div style="font-size:11px; color:var(--text-muted);" id="notif-perm-status">Vakit geldiğinde bildirim çubuğuna uyarı düşer</div>
+              </div>
+              <button class="notif-btn active" onclick="requestNurNotificationPermission()" title="Bildirim İzni Ver / Test Et" style="width:auto; padding:0 12px; border-radius:10px; font-size:12px; font-weight:700;">
+                <i class="fa-solid fa-bell" style="margin-right:6px;"></i> İzin Ver
+              </button>
             </div>
 
             <div style="background:rgba(212,175,55,0.08); border-radius:14px; padding:14px; margin-top:14px; border:1px solid rgba(212,175,55,0.25);">
@@ -3782,12 +3817,64 @@
       });
     }
 
+    async function requestNurNotificationPermission() {
+      if (!('Notification' in window)) {
+        triggerToast('Bu tarayıcı/cihaz sistem bildirimlerini desteklemiyor.');
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        updateNotifPermStatusUI();
+        if (perm === 'granted') {
+          sendSystemPrayerNotification('Nur Vakitleri', 'Bildirimler aktif! Vakit geldiğinde bildirim çubuğuna uyarı düşecektir.');
+          triggerToast('Bildirim izni verildi ✨');
+        } else {
+          triggerToast('Bildirim izni reddedildi veya engellendi.');
+        }
+      } catch (e) {
+        triggerToast('Bildirim izni alınamadı.');
+      }
+    }
+
+    function updateNotifPermStatusUI() {
+      const el = document.getElementById('notif-perm-status');
+      if (!el || !('Notification' in window)) return;
+      if (Notification.permission === 'granted') el.innerText = 'Durum: İzin verildi (Aktif)';
+      else if (Notification.permission === 'denied') el.innerText = 'Durum: Tarayıcı ayarlarından engellenmiş';
+      else el.innerText = 'Vakit geldiğinde bildirim çubuğuna uyarı düşer';
+    }
+
+    function sendSystemPrayerNotification(title, body) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const opts = {
+        body: body,
+        icon: './icon-512.png',
+        badge: './apple-touch-icon.png',
+        tag: 'nur-vakitleri-alarm',
+        renotify: true
+      };
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready.then(reg => {
+          if (reg && reg.showNotification) {
+            reg.showNotification(title, opts).catch(() => new Notification(title, opts));
+          } else {
+            new Notification(title, opts);
+          }
+        }).catch(() => {
+          try { new Notification(title, opts); } catch (e) {}
+        });
+      } else {
+        try { new Notification(title, opts); } catch (e) {}
+      }
+    }
+
     let alarmAudioInterval = null;
     function triggerAlarmRinging(al) {
       ringingAlarmInstance = al;
       document.getElementById('ringing-alarm-title').innerText = al.title;
       document.getElementById('ringing-alarm-sub').innerText = `Vakit saati geldi (${al.time || al.prayer}). Haydi ibadete!`;
       document.getElementById('active-alarm-overlay').classList.add('ringing');
+      sendSystemPrayerNotification(al.title || 'Namaz Vakti', `Vakit saati geldi (${al.time || al.prayer}). Haydi ibadete!`);
 
       const soundType = al.sound || harmonicType;
 
@@ -6126,12 +6213,22 @@
     }
 
         // --- 9. LOCALSTORAGE VE SENKRONİZASYON ---
+    function getSavedCityCookie(name) {
+      const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : null;
+    }
+
     function loadSavedState() {
-      const savedCityName = localStorage.getItem('nv_selected_city');
-      if (savedCityName) {
-        const found = CITIES.find(c => c.n === savedCityName || c.display === savedCityName);
+      const savedCityName = localStorage.getItem('nv_selected_city') || getSavedCityCookie('nv_selected_city');
+      const savedCityPlate = localStorage.getItem('nv_selected_city_p') || getSavedCityCookie('nv_selected_city_p');
+      if (savedCityName || savedCityPlate) {
+        const found = CITIES.find(c =>
+          (savedCityPlate && c.p === savedCityPlate) ||
+          (savedCityName && (c.n === savedCityName || c.display === savedCityName))
+        );
         if (found) currentCity = found;
       }
+      updateNotifPermStatusUI();
 
       const savedAtmo = localStorage.getItem('nv_atmosphere_enabled');
       if (savedAtmo !== null) {
@@ -6911,12 +7008,25 @@
 
     function selectCity(city) {
       currentCity = city;
-      localStorage.setItem('nv_selected_city', city.n);
+      try {
+        localStorage.setItem('nv_selected_city', city.n);
+        localStorage.setItem('nv_selected_city_p', city.p || '');
+        document.cookie = `nv_selected_city=${encodeURIComponent(city.n)}; path=/; max-age=31536000; SameSite=Lax`;
+        document.cookie = `nv_selected_city_p=${encodeURIComponent(city.p || '')}; path=/; max-age=31536000; SameSite=Lax`;
+      } catch (e) {}
       applyLoadedStateToUI();
       closeCityModal();
       fetchPrayerTimesForCity(city);
       triggerToast(`${city.display} vakitleri güncellendi`);
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        loadSavedState();
+        applyLoadedStateToUI();
+        updateClockAndCountdown();
+      }
+    });
 
     function switchTab(tabId) {
       if (tabId === 'ayetler') {
