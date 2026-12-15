@@ -3597,17 +3597,53 @@
     }
 
     // --- 7. ALARM YÖNETİM MERKEZİ ---
+    function syncAlarmsWithNativeBridge() {
+      if (!window.NurAndroidBridge || typeof window.NurAndroidBridge.syncNativeAlarms !== 'function') return;
+      try {
+        const payload = [];
+        customAlarms.forEach((al, idx) => {
+          if (!al.enabled) return;
+          let targetH = null;
+          let targetM = null;
+          if (al.type === 'prayer') {
+            const pTimeStr = prayerTimes[al.prayer];
+            if (!pTimeStr) return;
+            const [ph, pm] = pTimeStr.split(':').map(Number);
+            const totalMin = ph * 60 + pm + (al.offset || 0);
+            targetH = Math.floor(((totalMin + 1440) % 1440) / 60);
+            targetM = ((totalMin + 1440) % 1440) % 60;
+          } else if (al.type === 'fixed' && al.time) {
+            const [fh, fm] = al.time.split(':').map(Number);
+            targetH = fh;
+            targetM = fm;
+          }
+          if (targetH !== null && targetM !== null && !isNaN(targetH) && !isNaN(targetM)) {
+            payload.push({
+              id: 2000 + idx,
+              title: al.title || 'Namaz Vakti',
+              body: `${currentCity.display} • Vakit saati geldi (${String(targetH).padStart(2, '0')}:${String(targetM).padStart(2, '0')}). Haydi ibadete!`,
+              hour: targetH,
+              minute: targetM
+            });
+          }
+        });
+        window.NurAndroidBridge.syncNativeAlarms(JSON.stringify(payload));
+      } catch (e) {}
+    }
+
     function loadSavedAlarms() {
       const saved = localStorage.getItem('nv_custom_alarms');
       if (saved) {
         try { customAlarms = JSON.parse(saved); } catch (e) {}
       }
       renderAlarmList();
+      syncAlarmsWithNativeBridge();
     }
 
     function saveAlarmsToStorage() {
       localStorage.setItem('nv_custom_alarms', JSON.stringify(customAlarms));
       renderAlarmList();
+      syncAlarmsWithNativeBridge();
     }
 
     function renderAlarmList() {
@@ -6321,13 +6357,19 @@
       const today = new Date();
       const dateKey = `${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}`;
       const cacheKey = `nv_cache_${city.n}_${dateKey}`;
+      const lastCacheKey = `nv_last_cache_${city.n}`;
 
-      const cached = localStorage.getItem(cacheKey);
+      const cached = localStorage.getItem(cacheKey) || localStorage.getItem(lastCacheKey);
       if (cached) {
         try {
           applyTimesData(JSON.parse(cached));
           dot.className = 'api-status-dot';
         } catch (e) {}
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        dot.className = 'api-status-dot';
+        return;
       }
 
       try {
@@ -6354,6 +6396,7 @@
             };
 
             localStorage.setItem(cacheKey, JSON.stringify(dataToSave));
+            localStorage.setItem(lastCacheKey, JSON.stringify(dataToSave));
             applyTimesData(dataToSave);
             dot.className = 'api-status-dot';
             return;
@@ -6379,6 +6422,7 @@
 
       if (data.hijri) document.getElementById('hijri-date').innerText = data.hijri;
       if (data.gregorian) document.getElementById('gregorian-date').innerText = data.gregorian;
+      syncAlarmsWithNativeBridge();
     }
 
     // --- 11. GERİ SAYIM & SAAT DÖNGÜSÜ ---
