@@ -3,8 +3,10 @@ package com.nurvakitleri.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
@@ -12,6 +14,7 @@ import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Window;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
@@ -88,6 +91,7 @@ public class MainActivity extends Activity {
         });
 
         requestRuntimePermissionsIfNeeded();
+        requestExactAlarmPermissionOnce();
         webView.loadUrl("file:///android_asset/index.html");
     }
 
@@ -117,6 +121,23 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void requestExactAlarmPermissionOnce() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                SharedPreferences prefs = getSharedPreferences("nur_vakitleri_prefs", Context.MODE_PRIVATE);
+                boolean asked = prefs.getBoolean("asked_exact_alarm", false);
+                if (am != null && !am.canScheduleExactAlarms() && !asked) {
+                    prefs.edit().putBoolean("asked_exact_alarm", true).apply();
+                    Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     public static class NurAndroidBridge {
         private final Context context;
 
@@ -127,6 +148,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void syncNativeAlarms(String alarmsJson) {
             AlarmScheduler.saveAndSchedule(context, alarmsJson);
+        }
+
+        @JavascriptInterface
+        public void stopNativeEzan() {
+            Intent stopIntent = new Intent(context, EzanForegroundService.class);
+            stopIntent.setAction(EzanForegroundService.ACTION_STOP_EZAN);
+            context.startService(stopIntent);
         }
     }
 

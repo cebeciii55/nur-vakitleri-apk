@@ -3942,6 +3942,9 @@
       if (alarmAudioInterval) clearInterval(alarmAudioInterval);
       alarmAudioInterval = null;
       stopEzanAudio();
+      if (window.NurAndroidBridge && typeof window.NurAndroidBridge.stopNativeEzan === 'function') {
+        try { window.NurAndroidBridge.stopNativeEzan(); } catch (e) {}
+      }
       document.getElementById('active-alarm-overlay').classList.remove('ringing');
       triggerToast('Alarm kapatıldı. Allah kabul etsin 🤲');
     }
@@ -3950,6 +3953,9 @@
       if (alarmAudioInterval) clearInterval(alarmAudioInterval);
       alarmAudioInterval = null;
       stopEzanAudio();
+      if (window.NurAndroidBridge && typeof window.NurAndroidBridge.stopNativeEzan === 'function') {
+        try { window.NurAndroidBridge.stopNativeEzan(); } catch (e) {}
+      }
       document.getElementById('active-alarm-overlay').classList.remove('ringing');
       triggerToast('Alarm 10 dakika sonraya ertelendi ⏳');
     }
